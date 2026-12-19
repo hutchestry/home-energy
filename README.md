@@ -98,3 +98,7 @@ working if NISC changes them, or if your account requires multi-factor sign-in.
 pip install pytest
 python -m pytest tests       # synthetic data only: no network, no real meter data
 ```
+
+## License
+
+MIT, see [LICENSE](LICENSE).

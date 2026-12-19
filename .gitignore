@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Never commit personal data: the app keeps it outside the repo, but just in case
+*.duckdb
+*.duckdb.wal
+/settings.json
+/dashboard.html
+/models/
+*.pt
+*.csv
+.env
+
+# OS / editors
+.DS_Store
+.vscode/
+.idea/

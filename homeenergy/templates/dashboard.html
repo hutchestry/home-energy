@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home Energy Dashboard</title>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666;
+    --grid: #e7e7e7; --axis: #c2c2c2; --ring: rgba(11,11,11,0.10);
+    --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --neutral: #c8c8c8;
+    --band: rgba(244,114,48,0.10);
+    --good: #0aac23; --warning: #fbb315; --info: #257de0;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+      --grid: #303030; --axis: #474747; --ring: rgba(255,255,255,0.10);
+      --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --neutral: #5a5a5a;
+      --band: rgba(231,102,36,0.14);
+      --info: #338ced;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink);
+         font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1120px; margin: 0 auto; padding: 24px 20px 48px; }
+  h1 { font-size: 22px; margin: 0 0 2px; }
+  h2 { font-size: 16px; margin: 0 0 4px; }
+  .sub { color: var(--ink-2); margin: 0 0 20px; }
+  .card { background: var(--surface); border: 1px solid var(--ring); border-radius: 10px; padding: 16px 18px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .tile .label { color: var(--ink-2); font-size: 12px; }
+  .tile .value { font-size: 28px; font-weight: 600; margin: 2px 0; }
+  .tile .note { color: var(--ink-2); font-size: 12px; }
+  .signals { display: grid; gap: 10px; margin-bottom: 16px; }
+  .signal { display: grid; grid-template-columns: 28px 1fr; gap: 10px; align-items: start; }
+  .signal .icon { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center;
+                  font-size: 13px; font-weight: 700; color: #fff; margin-top: 2px; }
+  .signal .icon.good { background: var(--good); }
+  .signal .icon.warning { background: var(--warning); color: #0b0b0b; }
+  .signal .icon.info { background: var(--info); }
+  .signal .kind { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-2); }
+  .signal .title { font-weight: 600; }
+  .signal .action { margin-top: 4px; }
+  .signal .action b { font-weight: 600; }
+  .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(480px, 1fr)); gap: 12px; }
+  .chart-note { color: var(--ink-2); font-size: 12px; margin: 0 0 8px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--ink-2); margin-bottom: 6px; }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px;
+                         margin-right: 5px; vertical-align: -1px; background: var(--c); }
+  .legend span.line::before { height: 2px; vertical-align: 3px; width: 14px; }
+  .legend span.dash::before { height: 0; border-top: 2px dashed var(--c); background: none; vertical-align: 3px; width: 14px; }
+  svg { display: block; width: 100%; height: auto; overflow: visible; }
+  svg text { fill: var(--ink-2); font-size: 11px; font-variant-numeric: tabular-nums; }
+  svg .grid { stroke: var(--grid); stroke-width: 1; }
+  svg .axis { stroke: var(--axis); stroke-width: 1; }
+  .tip { position: fixed; pointer-events: none; background: var(--surface); color: var(--ink);
+         border: 1px solid var(--ring); border-radius: 8px; padding: 8px 10px; font-size: 12px;
+         box-shadow: 0 4px 16px rgba(0,0,0,.12); display: none; z-index: 10; min-width: 140px; }
+  .tip .head { color: var(--ink-2); margin-bottom: 4px; }
+  .tip .row { display: flex; align-items: center; gap: 6px; }
+  .tip .row i { width: 12px; height: 2px; background: var(--c); display: inline-block; }
+  .tip .row b { margin-left: auto; padding-left: 12px; font-variant-numeric: tabular-nums; }
+  details { margin-top: 8px; font-size: 12px; }
+  summary { color: var(--ink-2); cursor: pointer; }
+  table { border-collapse: collapse; margin-top: 6px; font-variant-numeric: tabular-nums; }
+  th, td { padding: 3px 10px 3px 0; text-align: right; border-bottom: 1px solid var(--grid); }
+  th:first-child, td:first-child { text-align: left; }
+  .anomalies td:last-child, .anomalies th:last-child { text-align: left; }
+  .seg { display: inline-flex; border: 1px solid var(--ring); border-radius: 8px; overflow: hidden; margin-bottom: 8px; }
+  .seg button { font: inherit; font-size: 12px; border: 0; background: transparent; color: var(--ink-2);
+                padding: 4px 10px; cursor: pointer; }
+  .seg button + button { border-left: 1px solid var(--ring); }
+  .seg button[aria-pressed="true"] { background: var(--s1); color: #fff; }
+  footer { color: var(--ink-2); font-size: 12px; margin-top: 20px; }
+  .top { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
+  .top nav { display: flex; gap: 8px; align-items: center; font-size: 13px; }
+  .top nav button { font: inherit; border: 1px solid var(--ring); background: var(--s1); color: #fff;
+                    border-radius: 8px; padding: 5px 12px; cursor: pointer; }
+  .top nav a { color: var(--ink-2); }
+  .empty { color: var(--ink-2); font-size: 12px; padding: 24px 0; }
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <div><h1>Home energy</h1><p class="sub" id="asof"></p></div>
+    <nav><form method="post" action="/update"><button type="submit">Update now</button></form>
+      <a href="/setup">Settings</a></nav>
+  </div>
+  <section class="tiles" id="tiles"></section>
+  <section class="card signals" id="signals" aria-label="Signals"></section>
+  <section class="charts">
+    <div class="card"><h2>Predicted vs actual use, by month</h2>
+      <p class="chart-note" id="note-tracked"></p>
+      <div class="legend" id="lg-tracked"></div><div id="ch-tracked"></div><div id="tb-tracked"></div></div>
+    <div class="card"><h2>Monthly bill by plan: predicted vs actual</h2>
+      <p class="chart-note">Each month priced on the selected plan from your actual use, and from the prediction where one was logged. Hover for every plan.</p>
+      <div class="seg" id="seg-plan" role="group" aria-label="Rate plan"></div>
+      <div class="legend" id="lg-bills"></div><div id="ch-bills"></div><div id="tb-bills"></div></div>
+    <div class="card"><h2>Monthly use, by likely cause</h2>
+      <p class="chart-note">Estimated from your meter and the weather. The dot is the actual total.</p>
+      <div class="legend" id="lg-monthly"></div><div id="ch-monthly"></div><div id="tb-monthly"></div></div>
+    <div class="card"><h2>Daily use and the next 30 days</h2>
+      <p class="chart-note" id="note-daily"></p>
+      <div class="legend" id="lg-daily"></div><div id="ch-daily"></div><div id="tb-daily"></div></div>
+    <div class="card"><h2>A typical weekday, by season</h2>
+      <p class="chart-note">Average use in each hour (short high-power loads, like EV charging, removed). Shaded: 1–9 pm, the on-peak hours on NiteFlex.</p>
+      <div class="legend" id="lg-shape"></div><div id="ch-shape"></div><div id="tb-shape"></div></div>
+    <div class="card"><h2>What each plan costs</h2>
+      <p class="chart-note" id="note-plans"></p>
+      <div id="ch-plans"></div><div id="tb-plans"></div></div>
+  </section>
+  <section class="card" style="margin-top:12px">
+    <h2>Lasting changes found in your use</h2>
+    <p class="chart-note">Periods when your always-on use moved and stayed there, beyond what the weather explains.</p>
+    <div id="tb-anomalies"></div>
+  </section>
+  <footer id="footer"></footer>
+</main>
+<div class="tip" id="tip" role="status"></div>
+<script>
+const DATA = /*DATA*/null;
+
+// ---------- small helpers (all text set with textContent) ----------
+const NS = "http://www.w3.org/2000/svg";
+const el = (tag, attrs = {}, parent) => {
+  const e = tag.startsWith("svg:") ? document.createElementNS(NS, tag.slice(4)) : document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) k === "text" ? (e.textContent = v) : e.setAttribute(k, v);
+  if (parent) parent.appendChild(e);
+  return e;
+};
+const fmt = (v, d = 0) => v == null ? "–" : v.toLocaleString("en-US", { maximumFractionDigits: d, minimumFractionDigits: d });
+const money = v => "$" + fmt(v);
+const cssVar = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+// A round axis top that splits into 4 round steps (1, 1.5, 2, 2.5 or 5 x 10^k)
+const niceMax = v => { const raw = v / 4, p = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 1.5, 2, 2.5, 5, 10].map(m => m * p).find(s => s >= raw); return step * 4; };
+
+const tip = document.getElementById("tip");
+function showTip(evt, head, rows) {
+  tip.replaceChildren();
+  el("div", { class: "head", text: head }, tip);
+  for (const [label, value, color] of rows) {
+    const r = el("div", { class: "row" }, tip);
+    const i = el("i", {}, r); if (color) i.style.setProperty("--c", color); else i.style.visibility = "hidden";
+    el("span", { text: label }, r); el("b", { text: value }, r);
+  }
+  tip.style.display = "block";
+  const x = Math.min(evt.clientX + 14, window.innerWidth - tip.offsetWidth - 8);
+  const y = Math.min(evt.clientY + 14, window.innerHeight - tip.offsetHeight - 8);
+  tip.style.left = x + "px"; tip.style.top = y + "px";
+}
+const hideTip = () => { tip.style.display = "none"; };
+
+function legend(id, items) {
+  const box = document.getElementById(id);
+  for (const it of items) {
+    const s = el("span", { class: it.kind || "", text: it.label }, box);
+    s.style.setProperty("--c", it.color);
+  }
+}
+function table(id, head, rows, cls = "") {
+  const d = el("details", {}, document.getElementById(id));
+  el("summary", { text: "Show as a table" }, d);
+  const t = el("table", { class: cls }, d);
+  const tr = el("tr", {}, el("thead", {}, t));
+  head.forEach(h => el("th", { text: h }, tr));
+  const tb = el("tbody", {}, t);
+  rows.forEach(r => { const row = el("tr", {}, tb); r.forEach(c => el("td", { text: c }, row)); });
+}
+function frame(id, W, H, m) {
+  const svg = el("svg:svg", { viewBox: `0 0 ${W} ${H}`, role: "img" }, document.getElementById(id));
+  return { svg, x0: m.l, x1: W - m.r, y0: H - m.b, y1: m.t };
+}
+function yAxis(f, max, unit, steps = 4) {
+  for (let i = 0; i <= steps; i++) {
+    const v = max * i / steps, y = f.y0 - (f.y0 - f.y1) * i / steps;
+    el("svg:line", { class: i ? "grid" : "axis", x1: f.x0, x2: f.x1, y1: y, y2: y }, f.svg);
+    el("svg:text", { x: f.x0 - 6, y: y + 4, "text-anchor": "end", text: fmt(v, v % 1 ? 1 : 0) }, f.svg);
+  }
+  el("svg:text", { x: f.x0 - 6, y: f.y1 - 10, "text-anchor": "end", text: unit }, f.svg);
+}
+
+// ---------- header, tiles, signals ----------
+document.getElementById("asof").textContent = DATA.asof;
+for (const t of DATA.tiles) {
+  const c = el("div", { class: "card tile" }, document.getElementById("tiles"));
+  el("div", { class: "label", text: t.label }, c);
+  el("div", { class: "value", text: t.value }, c);
+  el("div", { class: "note", text: t.note }, c);
+}
+const ICON = { good: "✓", warning: "!", info: "i" }, KIND = { good: "Good", warning: "Worth a look", info: "Info" };
+for (const s of DATA.signals) {
+  const row = el("div", { class: "signal" }, document.getElementById("signals"));
+  el("div", { class: `icon ${s.level}`, text: ICON[s.level], "aria-hidden": "true" }, row);
+  const body = el("div", {}, row);
+  el("div", { class: "kind", text: `${KIND[s.level]} · ${s.topic}` }, body);
+  el("div", { class: "title", text: s.title }, body);
+  el("div", { text: s.text }, body);
+  if (s.action) { const a = el("div", { class: "action" }, body); el("b", { text: "Try: " }, a); a.append(s.action); }
+}
+
+// ---------- chart 1: monthly stacked parts ----------
+(() => {
+  if (!DATA.monthly.length) return empty("ch-monthly", "Needs at least one full month of data.");
+  const d = DATA.monthly, parts = [["base", "--neutral"], ["cooling", "--s1"], ["heating", "--s2"],
+                                   ["EV-like spikes", "--s3"], ["lasting change", "--s4"]];
+  const label = { "base": "always-on & everyday", "cooling": "cooling", "heating": "heating",
+                  "EV-like spikes": "high-power loads", "lasting change": "extra steady load" };
+  legend("lg-monthly", [...parts.map(([p, c]) => ({ label: label[p], color: cssVar(c) })),
+                        { label: "actual total", color: cssVar("--ink"), kind: "line" }]);
+  const f = frame("ch-monthly", 520, 250, { l: 44, r: 8, t: 22, b: 26 });
+  const max = niceMax(Math.max(...d.map(r => Math.max(r.kwh, parts.reduce((s, [p]) => s + Math.max(0, r[p]), 0)))));
+  yAxis(f, max, "kWh");
+  const bw = (f.x1 - f.x0) / d.length, y = v => f.y0 - (f.y0 - f.y1) * v / max;
+  d.forEach((r, i) => {
+    const x = f.x0 + i * bw, g = el("svg:g", { tabindex: 0 }, f.svg);
+    let acc = 0;
+    for (const [p, c] of parts) {
+      const v = Math.max(0, r[p]); if (!v) continue;
+      el("svg:rect", { x: x + 1, width: bw - 2, y: y(acc + v) + 1, height: Math.max(0, y(acc) - y(acc + v) - 2),
+                       fill: `var(${c})`, rx: 2 }, g);
+      acc += v;
+    }
+    el("svg:circle", { cx: x + bw / 2, cy: y(r.kwh), r: 3, fill: "var(--ink)", stroke: "var(--surface)", "stroke-width": 1.5 }, g);
+    el("svg:rect", { x, width: bw, y: f.y1, height: f.y0 - f.y1, fill: "transparent" }, g);
+    if (r.month.slice(5, 7) === "01") el("svg:text", { x: x + bw / 2, y: f.y0 + 16, "text-anchor": "middle", text: r.month.slice(0, 4) }, f.svg);
+    const show = e => showTip(e, r.label, [["total", fmt(r.kwh) + " kWh", cssVar("--ink")],
+      ...parts.map(([p, c]) => [label[p], fmt(r[p]) + " kWh", cssVar(c)]), ["other / unexplained", fmt(r.other) + " kWh", null]]);
+    g.addEventListener("pointermove", show); g.addEventListener("pointerleave", hideTip);
+    g.addEventListener("focus", e => { const b = g.getBoundingClientRect(); show({ clientX: b.right, clientY: b.top }); });
+    g.addEventListener("blur", hideTip);
+  });
+  table("tb-monthly", ["month", "total", ...parts.map(([p]) => label[p]), "other"],
+        d.map(r => [r.label, fmt(r.kwh), ...parts.map(([p]) => fmt(r[p])), fmt(r.other)]));
+})();
+
+// ---------- chart 2: daily actual + forecast ----------
+(() => {
+  const d = DATA.daily;
+  document.getElementById("note-daily").textContent = DATA.daily_note;
+  legend("lg-daily", [{ label: "actual", color: cssVar("--ink"), kind: "line" },
+                      { label: "forecast", color: cssVar("--s1"), kind: "dash" }]);
+  const f = frame("ch-daily", 520, 250, { l: 44, r: 8, t: 22, b: 26 });
+  const max = niceMax(Math.max(...d.map(r => r.actual ?? r.forecast)));
+  yAxis(f, max, "kWh/day");
+  const step = (f.x1 - f.x0) / (d.length - 1), x = i => f.x0 + i * step, y = v => f.y0 - (f.y0 - f.y1) * v / max;
+  const path = key => d.map((r, i) => r[key] == null ? null : [x(i), y(r[key])]).filter(Boolean)
+                        .map((p, j) => (j ? "L" : "M") + p.join(",")).join("");
+  const today = d.findIndex(r => r.forecast != null);
+  if (today >= 0) el("svg:line", { x1: x(today), x2: x(today), y1: f.y1, y2: f.y0, stroke: "var(--axis)", "stroke-dasharray": "2 3" }, f.svg);
+  if (today >= 0) el("svg:text", { x: x(today) + 4, y: f.y1 + 10, text: "forecast →" }, f.svg);
+  el("svg:path", { d: path("actual"), fill: "none", stroke: "var(--ink)", "stroke-width": 1.5 }, f.svg);
+  el("svg:path", { d: path("forecast"), fill: "none", stroke: "var(--s1)", "stroke-width": 2, "stroke-dasharray": "5 3" }, f.svg);
+  d.forEach((r, i) => { if (r.date.endsWith("-01")) {
+    el("svg:text", { x: x(i), y: f.y0 + 16, "text-anchor": "middle", text: MONTHS[+r.date.slice(5, 7) - 1] + " 1" }, f.svg);
+    el("svg:line", { class: "grid", x1: x(i), x2: x(i), y1: f.y0, y2: f.y0 + 4 }, f.svg); } });
+  const cross = el("svg:line", { y1: f.y1, y2: f.y0, stroke: "var(--axis)", visibility: "hidden" }, f.svg);
+  const hit = el("svg:rect", { x: f.x0, y: f.y1, width: f.x1 - f.x0, height: f.y0 - f.y1, fill: "transparent" }, f.svg);
+  hit.addEventListener("pointermove", e => {
+    const b = f.svg.getBoundingClientRect(), sx = (e.clientX - b.left) * 520 / b.width;
+    const i = Math.max(0, Math.min(d.length - 1, Math.round((sx - f.x0) / step))), r = d[i];
+    cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i)); cross.setAttribute("visibility", "visible");
+    showTip(e, r.label, [r.actual != null ? ["actual", fmt(r.actual) + " kWh", cssVar("--ink")]
+                                          : ["forecast", fmt(r.forecast) + " kWh", cssVar("--s1")],
+                         ["temperature", fmt(r.temp) + " °F" + (r.actual == null ? " (normal)" : ""), null]]);
+  });
+  hit.addEventListener("pointerleave", () => { hideTip(); cross.setAttribute("visibility", "hidden"); });
+  table("tb-daily", ["day", "actual kWh", "forecast kWh", "temp °F"],
+        d.map(r => [r.label, fmt(r.actual), fmt(r.forecast), fmt(r.temp)]));
+})();
+
+// ---------- chart 3: typical weekday by season ----------
+(() => {
+  const s = DATA.shape, colors = { winter: "--s1", summer: "--s2", spring: "--s3", fall: "--s4" };
+  legend("lg-shape", [{ label: "on-peak (1–9 pm)", color: cssVar("--band") },
+                      ...Object.keys(s).map(k => ({ label: k, color: cssVar(colors[k]), kind: "line" }))]);
+  const f = frame("ch-shape", 520, 250, { l: 44, r: 52, t: 22, b: 26 });
+  const max = niceMax(Math.max(...Object.values(s).flat()));
+  const x = h => f.x0 + (f.x1 - f.x0) * h / 23, y = v => f.y0 - (f.y0 - f.y1) * v / max;
+  el("svg:rect", { x: x(12.5), width: x(20.5) - x(12.5), y: f.y1, height: f.y0 - f.y1, fill: "var(--band)" }, f.svg);
+  yAxis(f, max, "kWh");
+  [0, 3, 6, 9, 12, 15, 18, 21].forEach(h => el("svg:text", { x: x(h), y: f.y0 + 16, "text-anchor": "middle",
+    text: h === 0 ? "12a" : h < 12 ? h + "a" : h === 12 ? "12p" : (h - 12) + "p" }, f.svg));
+  for (const [k, v] of Object.entries(s))
+    el("svg:path", { d: v.map((u, h) => (h ? "L" : "M") + x(h) + "," + y(u)).join(""), fill: "none",
+                     stroke: `var(${colors[k]})`, "stroke-width": 2 }, f.svg);
+  // end labels, nudged apart so they don't overlap
+  const ends = Object.entries(s).map(([k, v]) => ({ k, y: y(v[23]) })).sort((a, b) => a.y - b.y);
+  ends.forEach((e, i) => { if (i && e.y - ends[i - 1].y < 12) e.y = ends[i - 1].y + 12;
+                           el("svg:text", { x: x(23) + 6, y: e.y + 4, text: e.k }, f.svg); });
+  const cross = el("svg:line", { y1: f.y1, y2: f.y0, stroke: "var(--axis)", visibility: "hidden" }, f.svg);
+  const hit = el("svg:rect", { x: f.x0, y: f.y1, width: f.x1 - f.x0, height: f.y0 - f.y1, fill: "transparent" }, f.svg);
+  hit.addEventListener("pointermove", e => {
+    const b = f.svg.getBoundingClientRect(), sx = (e.clientX - b.left) * 520 / b.width;
+    const h = Math.max(0, Math.min(23, Math.round((sx - f.x0) / (f.x1 - f.x0) * 23)));
+    cross.setAttribute("x1", x(h)); cross.setAttribute("x2", x(h)); cross.setAttribute("visibility", "visible");
+    const label = `${h % 12 || 12}:00 ${h < 12 ? "am" : "pm"}` + (h >= 13 && h < 21 ? " · on-peak" : "");
+    showTip(e, label, Object.entries(s).map(([k, v]) => [k, fmt(v[h], 1) + " kWh", cssVar(colors[k])]));
+  });
+  hit.addEventListener("pointerleave", () => { hideTip(); cross.setAttribute("visibility", "hidden"); });
+  table("tb-shape", ["hour", ...Object.keys(s)], [...Array(24).keys()].map(h => [String(h), ...Object.values(s).map(v => fmt(v[h], 2))]));
+})();
+
+// ---------- chart 4: plan costs, grouped ----------
+(() => {
+  const p = DATA.plans, names = DATA.plan_names;
+  if (!p.groups.length) return empty("ch-plans", "Needs at least one full month of data.");
+  document.getElementById("note-plans").textContent = p.note;
+  const rowH = 24, gap = 30, H = p.groups.length * (names.length * rowH + gap) + 4;
+  const f = frame("ch-plans", 520, H, { l: 96, r: 90, t: 0, b: 0 });
+  let y = 0;
+  for (const g of p.groups) {
+    const max = niceMax(Math.max(...Object.values(g.costs)));       // each group has its own scale
+    const x = v => f.x0 + (f.x1 - f.x0) * v / max;
+    el("svg:text", { x: 0, y: y + 14, text: g.title, style: "fill: var(--ink); font-weight: 600" }, f.svg);
+    y += 22;
+    const cheapest = Math.min(...Object.values(g.costs));
+    for (const n of names) {
+      const v = g.costs[n], best = v === cheapest, gg = el("svg:g", { tabindex: 0 }, f.svg);
+      el("svg:rect", { x: f.x0, y: y + 3, width: Math.max(2, x(v) - f.x0), height: rowH - 6, rx: 3,
+                       fill: best ? "var(--s1)" : "var(--neutral)" }, gg);
+      el("svg:text", { x: f.x0 - 8, y: y + rowH / 2 + 4, "text-anchor": "end", text: n }, f.svg);
+      el("svg:text", { x: x(v) + 6, y: y + rowH / 2 + 4,
+                       text: money(v) + (best ? "  cheapest" : "  +" + money(v - cheapest)) }, f.svg);
+      const show = e => showTip(e, n + " · " + g.title, [["cost", money(v), null], ["vs cheapest", "+" + money(v - cheapest), null]]);
+      gg.addEventListener("pointermove", show); gg.addEventListener("pointerleave", hideTip);
+      y += rowH;
+    }
+    y += gap - 22;
+  }
+  table("tb-plans", ["", ...names], p.groups.map(g => [g.title, ...names.map(n => money(g.costs[n]))]));
+})();
+
+// ---------- predicted vs actual bars (use and bills) ----------
+// rows: {label, tick, actual, predicted, so_far}. Actual = filled bar, so far = pale bar,
+// predicted = dashed outline. The miss is printed above each month that has both.
+function empty(id, text) { el("div", { class: "empty", text }, document.getElementById(id)); }
+function predVsActual(id, rows, unit, isMoney, tipExtra) {
+  document.getElementById(id).replaceChildren();
+  if (!rows.length) return empty(id, "Nothing yet: the first prediction is logged at the start of a month.");
+  const f = frame(id, 520, 250, { l: 48, r: 8, t: 30, b: 26 });
+  const max = niceMax(Math.max(...rows.flatMap(r => [r.actual, r.predicted, r.so_far].filter(v => v != null))));
+  yAxis(f, max, unit);
+  const bw = (f.x1 - f.x0) / rows.length, y = v => f.y0 - (f.y0 - f.y1) * v / max;
+  const val = v => isMoney ? money(v) : fmt(v) + " kWh";
+  const signed = v => (v >= 0 ? "+" : "−") + (isMoney ? money(Math.abs(v)) : fmt(Math.abs(v)) + "%");
+  const every = Math.ceil(rows.length / 12);
+  rows.forEach((r, i) => {
+    const cx = f.x0 + i * bw + bw / 2, g = el("svg:g", { tabindex: 0 }, f.svg);
+    const shown = r.actual ?? r.so_far;
+    if (shown != null) el("svg:rect", { x: cx - bw * 0.3, width: bw * 0.6, y: y(shown), height: f.y0 - y(shown), rx: 2,
+                                         fill: "var(--s1)", "fill-opacity": r.actual != null ? 1 : 0.3 }, g);
+    if (r.predicted != null) el("svg:rect", { x: cx - bw * 0.4, width: bw * 0.8, y: y(r.predicted), height: f.y0 - y(r.predicted),
+                                              rx: 2, fill: "none", stroke: "var(--ink)", "stroke-width": 1.5, "stroke-dasharray": "4 3" }, g);
+    const miss = r.actual != null && r.predicted != null
+      ? (isMoney ? r.predicted - r.actual : 100 * (r.predicted / r.actual - 1)) : null;
+    if (miss != null) el("svg:text", { x: cx, y: y(Math.max(r.actual, r.predicted)) - 6, "text-anchor": "middle", text: signed(miss) }, g);
+    if (i % every === 0) el("svg:text", { x: cx, y: f.y0 + 16, "text-anchor": "middle", text: r.tick }, f.svg);
+    el("svg:rect", { x: cx - bw / 2, width: bw, y: f.y1, height: f.y0 - f.y1, fill: "transparent" }, g);
+    const show = e => showTip(e, r.label, [
+      ["predicted", r.predicted == null ? "–" : val(r.predicted), cssVar("--ink")],
+      r.actual != null ? ["actual", val(r.actual), cssVar("--s1")] : ["so far", r.so_far == null ? "–" : val(r.so_far), cssVar("--s1")],
+      ...(miss != null ? [["miss", signed(miss), null]] : []),
+      ...(tipExtra ? tipExtra(r) : [])]);
+    g.addEventListener("pointermove", show); g.addEventListener("pointerleave", hideTip);
+    g.addEventListener("focus", () => { const b = g.getBoundingClientRect(); show({ clientX: b.right, clientY: b.top }); });
+    g.addEventListener("blur", hideTip);
+  });
+}
+
+// ---------- chart 5: predicted vs actual use ----------
+(() => {
+  document.getElementById("note-tracked").textContent = DATA.tracked_note;
+  legend("lg-tracked", [{ label: "actual", color: cssVar("--s1") },
+                        { label: "so far this month", color: "color-mix(in srgb, var(--s1) 30%, transparent)" },
+                        { label: "predicted at the start of the month", color: cssVar("--ink"), kind: "dash" }]);
+  predVsActual("ch-tracked", DATA.tracked, "kWh", false);
+  table("tb-tracked", ["month", "predicted kWh", "actual kWh", "miss %"],
+        DATA.tracked.map(r => [r.label, fmt(r.predicted), r.actual != null ? fmt(r.actual) : fmt(r.so_far) + " so far",
+                               r.miss == null ? "–" : fmt(r.miss, 1)]));
+})();
+
+// ---------- chart 6: bills by plan, predicted vs actual ----------
+(() => {
+  const seg = document.getElementById("seg-plan"), names = DATA.plan_names;
+  legend("lg-bills", [{ label: "actual bill", color: cssVar("--s1") },
+                      { label: "predicted bill", color: cssVar("--ink"), kind: "dash" }]);
+  const draw = plan => {
+    for (const b of seg.children) b.setAttribute("aria-pressed", b.textContent === plan);
+    predVsActual("ch-bills", DATA.bills.map(r => ({ label: r.label + " · " + plan, tick: r.tick,
+      actual: r.actual[plan], predicted: r.predicted[plan], so_far: null, all: r })), "$", true,
+      r => names.map(n => [n, (r.all.actual[n] != null ? money(r.all.actual[n]) : "–") +
+                              (r.all.predicted[n] != null ? " (predicted " + money(r.all.predicted[n]) + ")" : ""), null]));
+  };
+  names.forEach(n => el("button", { type: "button", text: n }, seg).addEventListener("click", () => draw(n)));
+  draw(DATA.default_plan);
+  table("tb-bills", ["month", ...names.flatMap(n => [n + " actual", n + " predicted"])],
+        DATA.bills.map(r => [r.label, ...names.flatMap(n => [r.actual[n] == null ? "–" : money(r.actual[n]),
+                                                              r.predicted[n] == null ? "–" : money(r.predicted[n])])]));
+})();
+
+// ---------- lasting changes table ----------
+(() => {
+  const box = document.getElementById("tb-anomalies"), t = el("table", { class: "anomalies" }, box);
+  const tr = el("tr", {}, el("thead", {}, t));
+  ["from", "to", "days", "extra kW", "extra kWh", "cause"].forEach(h => el("th", { text: h }, tr));
+  const tb = el("tbody", {}, t);
+  DATA.anomalies.forEach(a => { const r = el("tr", {}, tb);
+    [a.from, a.to, fmt(a.days), (a.kw > 0 ? "+" : "") + fmt(a.kw, 2), fmt(a.kwh), a.cause].forEach(c => el("td", { text: c }, r)); });
+})();
+document.getElementById("footer").textContent = DATA.footer;
+</script>
+</body>
+</html>

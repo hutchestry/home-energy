@@ -60,6 +60,15 @@ def test_short_history_uses_degree_days(house, tmp_path):
     dashboard.build(hourly, analysis.analyze(hourly), ahead, flog, method)
 
 
+def test_last_reading_then_save(tmp_path):
+    # DuckDB 2: a partly fetched result blocks the connection, so lookups must read their result fully
+    con = db.connect(tmp_path / "t.duckdb")
+    assert db.last_reading(con) is None
+    db.save_readings(con, {datetime(2025, 1, 1, 0): 1.0})
+    assert db.last_reading(con) == datetime(2025, 1, 1, 0)
+    db.save_readings(con, {datetime(2025, 1, 1, 1): 2.0})
+
+
 def test_gap_and_dst_fill(tmp_path):
     con = db.connect(tmp_path / "t.duckdb")
     hours = {datetime(2025, 3, 9, h): 1.0 + h for h in (0, 1, 3, 4)}        # 2 am missing (spring forward)

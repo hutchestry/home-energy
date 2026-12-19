@@ -49,8 +49,8 @@ def run(settings, password=None, log=print):
         hours = smarthub.download(settings, password, since=since, log=log)
         db.save_readings(con, hours)
 
-        first = con.execute("SELECT min(ts)::DATE FROM readings").fetchone()[0]
-        last_temp = con.execute("SELECT max(ts)::DATE FROM weather").fetchone()[0]
+        first = con.execute("SELECT min(ts)::DATE FROM readings").fetchall()[0][0]
+        last_temp = con.execute("SELECT max(ts)::DATE FROM weather").fetchall()[0][0]
         log("Downloading outdoor temperatures (Open-Meteo)...")
         start = max(first, last_temp - timedelta(days=10)) if last_temp else first
         db.save_weather(con, weather.temperatures(settings["lat"], settings["lon"], start, settings["timezone"]))

@@ -39,7 +39,7 @@ def save_weather(db, temps):
 
 
 def last_reading(db):
-    return db.execute("SELECT max(ts) FROM readings").fetchone()[0]
+    return db.execute("SELECT max(ts) FROM readings").fetchall()[0][0]
 
 
 def hourly(db):
